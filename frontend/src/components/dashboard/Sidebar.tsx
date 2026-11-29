@@ -1,6 +1,6 @@
 import { NavLink, Link } from "react-router-dom";
 import { LucideIcon, Sparkles, LogOut } from "lucide-react";
-import { useAuth } from "@/context/AuthContext";
+import { useAuth } from "@/context/useAuth";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { motion } from "framer-motion";

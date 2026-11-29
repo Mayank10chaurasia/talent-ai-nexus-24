@@ -1,18 +1,6 @@
-import { createContext, useContext, useEffect, useState, ReactNode } from "react";
-import type { User, Role } from "@/types";
+import { useEffect, useState, type ReactNode } from "react";
 import { authApi, tokenStore } from "@/services/api";
-
-interface AuthState {
-  user: User | null;
-  loading: boolean;
-  login: (email: string, password: string) => Promise<User>;
-  signup: (name: string, email: string, password: string, role: Role) => Promise<User>;
-  logout: () => void;
-  refresh: () => Promise<void>;
-}
-
-const AuthContext = createContext<AuthState | null>(null);
-const USER_KEY = "hireai_user";
+import { AuthContext, USER_KEY } from "./auth-context";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -71,10 +59,4 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       {children}
     </AuthContext.Provider>
   );
-}
-
-export function useAuth() {
-  const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error("useAuth outside provider");
-  return ctx;
 }

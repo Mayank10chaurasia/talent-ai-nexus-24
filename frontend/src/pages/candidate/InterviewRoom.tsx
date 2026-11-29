@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { aiInterviewApi, interviewResultsApi, normalizeInterviewEvaluation } from "@/services/api";
-import { Clock, Mic, PhoneOff, Sparkles, Video, VideoOff } from "lucide-react";
+import { Clock, Mic, MicOff, PhoneOff, Sparkles, Video, VideoOff } from "lucide-react";
 
 type SpeechResultEvent = Event & {
   resultIndex: number;
@@ -12,6 +12,7 @@ type SpeechResultEvent = Event & {
     length: number;
     [index: number]: {
       isFinal: boolean;
+      0: { transcript: string; confidence: number };
       [index: number]: { transcript: string };
     };
   };
@@ -21,10 +22,14 @@ type SpeechRecognitionInstance = {
   continuous: boolean;
   interimResults: boolean;
   lang: string;
+  maxAlternatives: number;
   onend: (() => void) | null;
   onerror: ((event: Event) => void) | null;
   onresult: ((event: SpeechResultEvent) => void) | null;
   onstart: (() => void) | null;
+  onspeechstart: (() => void) | null;
+  onspeechend: (() => void) | null;
+  onnomatch: (() => void) | null;
   start: () => void;
   stop: () => void;
 };
@@ -50,7 +55,13 @@ export default function CandInterviewRoom() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+  const shouldListenRef = useRef(false);
   const finalTranscriptRef = useRef("");
+  const interimTranscriptRef = useRef("");
+  const finalResultIndexesRef = useRef<Set<number>>(new Set());
+  const baseTranscriptRef = useRef("");
+  const resultSegmentsRef = useRef<Map<number, string>>(new Map());
+  const restartTimerRef = useRef<number | null>(null);
   const interviewIdRef = useRef<string | null>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [started, setStarted] = useState(false);
@@ -72,66 +83,172 @@ export default function CandInterviewRoom() {
     };
     return browserWindow.SpeechRecognition || browserWindow.webkitSpeechRecognition;
   };
-
-  const startRecognition = () => {
+  const startRecognition = (resetTranscript = true) => {
     const Recognition = getRecognition();
+
     if (!Recognition) {
       setTranscript("Speech recognition is not supported. Use Chrome or Edge.");
       return false;
     }
-    finalTranscriptRef.current = "";
+
+    // Prevent multiple recognition instances
+    if (recognitionRef.current) {
+      return false;
+    }
+
+    shouldListenRef.current = true;
+
+    if (resetTranscript) {
+      finalTranscriptRef.current = "";
+      interimTranscriptRef.current = "";
+      baseTranscriptRef.current = "";
+      finalResultIndexesRef.current.clear();
+      resultSegmentsRef.current.clear();
+    }
+    stopSpeaking();
+
     const recognition = new Recognition();
-    recognition.lang = "en-US";
+
+    recognition.lang = "en-IN";
     recognition.continuous = true;
     recognition.interimResults = true;
+    recognition.maxAlternatives = 1;
+
     recognition.onstart = () => {
+      console.log("Speech recognition started");
+
       setRecording(true);
-      setTranscript("Listening...");
+      setTranscript(
+        `${baseTranscriptRef.current}${baseTranscriptRef.current ? " " : ""}${interimTranscriptRef.current}`.trim() ||
+          "Listening... Speak now.",
+      );
     };
+
+    recognition.onspeechstart = () => {
+      console.log("Speech detected!");
+      const currentText =
+        `${finalTranscriptRef.current} ${interimTranscriptRef.current}`.trim();
+      setTranscript(currentText || "Listening...");
+    };
+
+    recognition.onspeechend = () => {
+      console.log("Speech ended");
+    };
+
     recognition.onresult = (event) => {
       let interim = "";
-      for (let index = event.resultIndex; index < event.results.length; index += 1) {
+      let sessionFinal = "";
+
+      for (let index = event.resultIndex; index < event.results.length; index++) {
         const result = event.results[index];
-        const text = result[0].transcript;
-        if (result.isFinal) finalTranscriptRef.current += `${text} `;
-        else interim += text;
+        const speechResult = result[0]?.transcript?.trim();
+        if (!speechResult) continue;
+
+        if (result.isFinal) {
+          resultSegmentsRef.current.set(index, speechResult);
+          finalResultIndexesRef.current.add(index);
+        } else {
+          resultSegmentsRef.current.set(index, speechResult);
+          finalResultIndexesRef.current.delete(index);
+        }
       }
-      setTranscript(`${finalTranscriptRef.current}${interim}`.trim());
+
+      for (let index = 0; index < event.results.length; index++) {
+        const segment = resultSegmentsRef.current.get(index);
+        if (!segment) continue;
+        if (finalResultIndexesRef.current.has(index)) sessionFinal =
+          `${sessionFinal} ${segment}`.trim();
+        else interim = `${interim} ${segment}`.trim();
+      }
+
+      finalTranscriptRef.current =
+        [baseTranscriptRef.current, sessionFinal].filter(Boolean).join(" ");
+      interimTranscriptRef.current = interim;
+      const currentText =
+        `${finalTranscriptRef.current} ${interimTranscriptRef.current}`.trim();
+      console.log("Recognized:", currentText);
+      setTranscript(currentText);
     };
+
     recognition.onerror = (event) => {
       const error = event as Event & { error?: string };
-      console.error("Web Speech recognition error:", error.error || event);
+
+      console.error("Speech recognition error:", error.error);
+
       if (error.error === "not-allowed" || error.error === "service-not-allowed") {
-        setTranscript("Microphone permission was denied. Allow access and try again.");
+        shouldListenRef.current = false;
+        setRecording(false);
+        setTranscript("Microphone permission denied.");
       } else if (error.error === "no-speech") {
         setTranscript(
-          finalTranscriptRef.current.trim() || "No speech detected. Please speak clearly.",
+          finalTranscriptRef.current || "Listening... speak when ready.",
         );
+      } else if (error.error === "audio-capture") {
+        shouldListenRef.current = false;
+        setRecording(false);
+        setTranscript("Microphone not detected.");
+      } else if (error.error === "network") {
+        shouldListenRef.current = false;
+        setRecording(false);
+        setTranscript("Network error in speech recognition.");
       }
     };
+
     recognition.onend = () => {
-      setRecording(false);
+      console.log("Recognition ended");
+
       recognitionRef.current = null;
+      if (shouldListenRef.current) {
+        baseTranscriptRef.current = finalTranscriptRef.current.trim();
+        interimTranscriptRef.current = "";
+        resultSegmentsRef.current.clear();
+        finalResultIndexesRef.current.clear();
+        restartTimerRef.current = window.setTimeout(() => {
+          restartTimerRef.current = null;
+          if (shouldListenRef.current) startRecognition(false);
+        }, 250);
+      } else {
+        setRecording(false);
+      }
     };
+
     recognitionRef.current = recognition;
+
     try {
       recognition.start();
       return true;
     } catch (error) {
-      console.error("Could not start speech recognition:", error);
+      console.error("Could not start recognition:", error);
+
       recognitionRef.current = null;
+      shouldListenRef.current = false;
+
       return false;
     }
   };
 
   const stopRecognition = (): Promise<string> =>
     new Promise((resolve) => {
+      shouldListenRef.current = false;
+
       const recognition = recognitionRef.current;
+
       if (!recognition) {
         resolve(finalTranscriptRef.current.trim());
         return;
       }
-      recognition.onend = () => resolve(finalTranscriptRef.current.trim());
+
+      recognition.onend = () => {
+        recognitionRef.current = null;
+        setRecording(false);
+        resolve(
+          [finalTranscriptRef.current, interimTranscriptRef.current]
+            .filter(Boolean)
+            .join(" ")
+            .trim(),
+        );
+      };
+
       recognition.stop();
     });
 
@@ -139,7 +256,14 @@ export default function CandInterviewRoom() {
     if (!applicationId) return;
     try {
       setStarting(true);
-      const cameraStream = await navigator.mediaDevices.getUserMedia({ video: true });
+      const cameraStream = await navigator.mediaDevices.getUserMedia({
+        video: true,
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
       streamRef.current = cameraStream;
       setStream(cameraStream);
       const data = await aiInterviewApi.start(applicationId);
@@ -160,9 +284,10 @@ export default function CandInterviewRoom() {
   };
 
   const submitAnswer = async () => {
-    if (!applicationId || !recording) return;
+    if (!applicationId) return;
     setSubmitting(true);
-    const answer = await stopRecognition();
+    const recognizedAnswer = await stopRecognition();
+    const answer = recognizedAnswer;
     setRecording(false);
     try {
       if (!answer) throw new Error("No speech was recognized. Please try again.");
@@ -196,6 +321,7 @@ export default function CandInterviewRoom() {
 
   const endInterview = () => {
     stopSpeaking();
+    shouldListenRef.current = false;
     recognitionRef.current?.stop();
     streamRef.current?.getTracks().forEach((track) => track.stop());
     navigate(`/candidate/interviews/${interviewIdRef.current || applicationId}/result`);
@@ -207,6 +333,19 @@ export default function CandInterviewRoom() {
       track.enabled = enabled;
     });
     setCameraEnabled(enabled);
+  };
+
+  const toggleMicrophone = () => {
+    const enabled = !micEnabled;
+    stream?.getAudioTracks().forEach((track) => {
+      track.enabled = enabled;
+    });
+    if (!enabled) {
+      shouldListenRef.current = false;
+      recognitionRef.current?.stop();
+      setRecording(false);
+    }
+    setMicEnabled(enabled);
   };
 
   useEffect(() => {
@@ -233,6 +372,11 @@ export default function CandInterviewRoom() {
   useEffect(
     () => () => {
       stopSpeaking();
+      shouldListenRef.current = false;
+      if (restartTimerRef.current !== null) {
+        window.clearTimeout(restartTimerRef.current);
+        restartTimerRef.current = null;
+      }
       recognitionRef.current?.stop();
       streamRef.current?.getTracks().forEach((track) => track.stop());
     },
@@ -290,14 +434,14 @@ export default function CandInterviewRoom() {
             )}
           </div>
           <div className="mt-5 flex flex-wrap justify-center gap-3">
-            <Button variant="outline" size="icon" onClick={() => setMicEnabled((value) => !value)}>
-              <Mic />
+            <Button variant="outline" size="icon" onClick={toggleMicrophone}>
+              {micEnabled ? <Mic /> : <MicOff />}
             </Button>
             <Button variant="outline" size="icon" onClick={toggleCamera}>
               {cameraEnabled ? <Video /> : <VideoOff />}
             </Button>
             {!recording ? (
-              <Button onClick={startRecognition} disabled={submitting || !micEnabled}>
+              <Button onClick={() => startRecognition(true)} disabled={submitting || !micEnabled}>
                 <Mic className="mr-2 h-4 w-4" />
                 Start Answer
               </Button>

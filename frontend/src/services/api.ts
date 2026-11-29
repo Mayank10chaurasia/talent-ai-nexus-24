@@ -5,6 +5,7 @@ const BASE = API_URL.replace(/\/+$/, "").endsWith("/api")
   : `${API_URL.replace(/\/+$/, "")}/api`;
 
 const AI_BASE = import.meta.env.VITE_AI_API_URL || "http://127.0.0.1:8000";
+const TOKEN_KEY = "hireai_token";
 
 // ==========================================
 // TOKEN STORE
@@ -13,9 +14,13 @@ const AI_BASE = import.meta.env.VITE_AI_API_URL || "http://127.0.0.1:8000";
 export const tokenStore = {
   get: () => (typeof window === "undefined" ? null : localStorage.getItem(TOKEN_KEY)),
 
-  set: (token: string) => localStorage.setItem(TOKEN_KEY, token),
+  set: (token: string) => {
+    if (typeof window !== "undefined") localStorage.setItem(TOKEN_KEY, token);
+  },
 
-  clear: () => localStorage.removeItem(TOKEN_KEY),
+  clear: () => {
+    if (typeof window !== "undefined") localStorage.removeItem(TOKEN_KEY);
+  },
 };
 
 // ==========================================
@@ -305,27 +310,15 @@ export const aiInterviewApi = {
   },
 
   answer: async (applicationId: string, transcript: string) => {
-    const formData = new FormData();
-    formData.append("transcript", transcript);
-
-    const response = await fetch(`${AI_BASE}/interview/${applicationId}/answer`, {
-      method: "POST",
-      body: formData,
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data?.detail || "Failed to submit answer");
-    }
-
-    return data as {
+    const data = await api.post<{
       transcript: string;
       question: string | null;
       question_count: number;
       completed: boolean;
       result?: Record<string, unknown> | null;
-    };
+    }>(`/interviews/answer/${applicationId}`, { transcript });
+
+    return data;
   },
 };
 

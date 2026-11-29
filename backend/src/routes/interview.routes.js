@@ -233,6 +233,47 @@ router.post(
   }),
 );
 
+router.post(
+  "/answer/:applicationId",
+  protect,
+  requireRole("candidate"),
+  asyncHandler(async (req, res) => {
+    const application = await Application.findById(req.params.applicationId);
+
+    if (!application) {
+      return res.status(404).json({ message: "Application not found" });
+    }
+
+    if (application.candidate.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ message: "Forbidden" });
+    }
+
+    const transcript = String(req.body?.transcript || "").trim();
+    if (!transcript) {
+      return res.status(400).json({ message: "No speech was recognized" });
+    }
+
+    try {
+      const response = await axios.post(
+        `${getAiBase()}/interview/${application._id}/answer`,
+        new URLSearchParams({ transcript }),
+        {
+          timeout: AI_TIMEOUT,
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        },
+      );
+
+      return res.json(response.data);
+    } catch (error) {
+      console.error("Interview answer AI error:", error.response?.data || error.message);
+      const detail = error.response?.data?.detail;
+      return res.status(502).json({
+        message: detail || "AI interview service unavailable",
+      });
+    }
+  }),
+);
+
 router.get(
   "/:id",
   protect,

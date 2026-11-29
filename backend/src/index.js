@@ -13,9 +13,30 @@ import { errorHandler, notFound } from "./middleware/error.js";
 
 const app = express();
 
-// Allow all origins during development so the Lovable preview URL,
-// localhost, etc. can all call the API. Tighten this before deploying.
-app.use(cors({ origin: true, credentials: true }));
+const allowedOrigins = (process.env.CORS_ORIGIN || "")
+  .split(",")
+  .map((o) => o.trim().replace(/\/+$/, ""))
+  .filter(Boolean);
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.length === 0 || allowedOrigins.includes("*")) {
+        return callback(null, true);
+      }
+      const normalized = origin.replace(/\/+$/, "");
+      if (
+        allowedOrigins.includes(normalized) ||
+        /^https:\/\/talent-ai-nexus-24(-[a-z0-9-]+)?\.vercel\.app$/.test(normalized) ||
+        /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(normalized)
+      ) {
+        return callback(null, true);
+      }
+      return callback(new Error(`CORS blocked for origin: ${origin}`));
+    },
+    credentials: true,
+  }),
+);
 app.use(express.json({ limit: "2mb" }));
 app.use(morgan("dev"));
 
