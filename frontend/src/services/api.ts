@@ -55,6 +55,15 @@ function normalizeIds<T>(value: T): T {
 // EXPRESS REQUEST
 // ==========================================
 
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
 async function request<T>(path: string, opts: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -77,7 +86,7 @@ async function request<T>(path: string, opts: RequestInit = {}): Promise<T> {
   const data = text ? JSON.parse(text) : null;
 
   if (!response.ok) {
-    throw new Error(data?.message || data?.detail || response.statusText);
+    throw new ApiError(data?.message || data?.detail || response.statusText, response.status);
   }
 
   return normalizeIds(data) as T;

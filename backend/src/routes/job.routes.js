@@ -4,13 +4,14 @@ import { z } from "zod";
 import { Job } from "../models/Job.js";
 import { Application } from "../models/Application.js";
 import { protect, requireRole } from "../middleware/auth.js";
+import { isDeadlineExpired } from "../utils/deadline.js";
 
 const router = Router();
 
 router.get(
   "/",
   asyncHandler(async (req, res) => {
-    const { q, status, workMode, employmentType } = req.query;
+    const { q, status, workMode, employmentType, activeOnly, includeExpired } = req.query;
     const filter = {};
     if (status) filter.status = status;
     if (workMode) filter.workMode = workMode;
@@ -22,8 +23,12 @@ router.get(
         { skills: new RegExp(q, "i") },
       ];
     const jobs = await Job.find(filter).sort({ createdAt: -1 }).lean();
+    const hideExpired = (status === "Open" || activeOnly === "true") && includeExpired !== "true";
+    const visibleJobs = hideExpired
+      ? jobs.filter((j) => !isDeadlineExpired(j.deadline))
+      : jobs;
     const withCounts = await Promise.all(
-      jobs.map(async (j) => ({
+      visibleJobs.map(async (j) => ({
         ...j,
         applications: await Application.countDocuments({ job: j._id }),
         shortlisted: await Application.countDocuments({ job: j._id, status: "Shortlisted" }),

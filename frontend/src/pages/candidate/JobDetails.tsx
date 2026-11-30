@@ -4,6 +4,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { jobsApi } from "@/services/api";
+import { formatSalaryRange } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import type { Job } from "@/types";
 import { MapPin, Briefcase, Calendar, Building2 } from "lucide-react";
@@ -16,9 +17,33 @@ export default function CandJobDetails() {
   });
   if (isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (!job) return <p>Not found</p>;
+  const isExpired = (() => {
+    if (!job.deadline) return false;
+    const end = new Date(job.deadline);
+    if (Number.isNaN(end.getTime())) return false;
+    if (
+      end.getUTCHours() === 0 &&
+      end.getUTCMinutes() === 0 &&
+      end.getUTCSeconds() === 0 &&
+      end.getUTCMilliseconds() === 0
+    ) {
+      end.setUTCHours(23, 59, 59, 999);
+    }
+    return Date.now() > end.getTime();
+  })();
+  const canApply = job.status === "Open" && !isExpired;
+  const applyButton = canApply ? (
+    <Button asChild className="rounded-xl" style={{ background: "var(--gradient-primary)" }}>
+      <Link to={`/candidate/jobs/${job.id}/apply`}>Apply Now</Link>
+    </Button>
+  ) : (
+    <Button disabled className="rounded-xl">
+      {isExpired ? "Deadline Passed" : "Applications Closed"}
+    </Button>
+  );
   return (
     <div className="space-y-6">
-      <PageHeader title={job.title} description={job.companyName} actions={<Button asChild className="rounded-xl" style={{ background: "var(--gradient-primary)" }}><Link to={`/candidate/jobs/${job.id}/apply`}>Apply Now</Link></Button>} />
+      <PageHeader title={job.title} description={job.companyName} actions={applyButton} />
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2 p-6 sm:p-8 space-y-6">
           <div className="flex flex-wrap gap-2"><Badge variant="outline">{job.employmentType}</Badge><Badge variant="outline">{job.workMode}</Badge><Badge variant="outline">{job.experience}</Badge></div>
@@ -33,8 +58,12 @@ export default function CandJobDetails() {
           {[{ icon: MapPin, l: "Location", v: `${job.location} · ${job.workMode}` }, { icon: Briefcase, l: "Experience", v: job.experience }, { icon: Calendar, l: "Deadline", v: job.deadline }].map((r) => (
             <div key={r.l} className="flex items-start gap-3"><r.icon className="h-4 w-4 text-muted-foreground mt-0.5" /><div><p className="text-xs text-muted-foreground">{r.l}</p><p className="font-medium text-sm">{r.v}</p></div></div>
           ))}
-          <div className="pt-3 border-t"><p className="text-xs text-muted-foreground">Salary</p><p className="font-display text-xl font-bold">${(job.salaryMin/1000).toFixed(0)}k – ${(job.salaryMax/1000).toFixed(0)}k</p></div>
-          <Button asChild className="w-full rounded-xl" style={{ background: "var(--gradient-primary)" }}><Link to={`/candidate/jobs/${job.id}/apply`}>Apply Now</Link></Button>
+          <div className="pt-3 border-t"><p className="text-xs text-muted-foreground">Salary</p><p className="font-display text-xl font-bold">{formatSalaryRange(job.salaryMin, job.salaryMax)}</p></div>
+          {canApply ? (
+            <Button asChild className="w-full rounded-xl" style={{ background: "var(--gradient-primary)" }}><Link to={`/candidate/jobs/${job.id}/apply`}>Apply Now</Link></Button>
+          ) : (
+            <Button disabled className="w-full rounded-xl">{isExpired ? "Deadline Passed" : "Applications Closed"}</Button>
+          )}
         </Card>
       </div>
     </div>

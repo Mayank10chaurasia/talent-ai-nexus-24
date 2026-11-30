@@ -6,6 +6,7 @@ import axios from "axios";
 import { Application } from "../models/Application.js";
 import { Job } from "../models/Job.js";
 import { protect, requireRole } from "../middleware/auth.js";
+import { isDeadlineExpired } from "../utils/deadline.js";
 
 const router = Router();
 const getAiBase = () =>
@@ -39,6 +40,12 @@ router.post(
     if (!job) {
       return res.status(404).json({
         message: "Job not found",
+      });
+    }
+
+    if (job.status !== "Open" || isDeadlineExpired(job.deadline)) {
+      return res.status(400).json({
+        message: "This job is no longer accepting applications",
       });
     }
 
@@ -140,6 +147,12 @@ router.get(
       });
     }
 
+    if (job.status !== "Open" || isDeadlineExpired(job.deadline)) {
+      return res.status(400).json({
+        message: "This job is no longer accepting applications",
+      });
+    }
+
     if (job.postedBy.toString() !== req.user._id.toString()) {
       return res.status(403).json({
         message: "Forbidden",
@@ -211,10 +224,7 @@ router.get(
     // A missing deadline means the interview remains available indefinitely.
     const available = applications.filter((application) => {
       if (!application.job) return false;
-
-      if (!application.job.deadline) return true;
-
-      return new Date(application.job.deadline) >= new Date();
+      return !isDeadlineExpired(application.job.deadline);
     });
 
     res.json(available);

@@ -1,6 +1,7 @@
 import { Link, useParams } from "react-router-dom";
 import { PageHeader } from "@/components/common/PageHeader";
 import { jobsApi } from "@/services/api";
+import { formatSalaryRange } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import type { Job } from "@/types";
 import { Card } from "@/components/ui/card";
@@ -53,7 +54,7 @@ export default function HrJobDetail() {
               <div className="min-w-0"><p className="text-xs text-muted-foreground">{r.label}</p><p className="font-medium truncate">{r.value}</p></div>
             </div>
           ))}
-          <div className="pt-4 border-t"><p className="text-xs text-muted-foreground">Salary</p><p className="font-display text-xl font-bold">${(job.salaryMin/1000).toFixed(0)}k – ${(job.salaryMax/1000).toFixed(0)}k</p></div>
+          <div className="pt-4 border-t"><p className="text-xs text-muted-foreground">Salary</p><p className="font-display text-xl font-bold">{formatSalaryRange(job.salaryMin, job.salaryMax)}</p></div>
         </Card>
       </div>
     </div>

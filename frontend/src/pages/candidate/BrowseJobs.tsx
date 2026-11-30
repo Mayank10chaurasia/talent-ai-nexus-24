@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { jobsApi } from "@/services/api";
+import { formatSalaryRange } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import type { Job } from "@/types";
 import { Search, MapPin, Bookmark, Building2 } from "lucide-react";
@@ -45,7 +46,7 @@ export default function CandBrowse() {
               <p className="mt-2 text-sm flex items-center gap-1 text-muted-foreground"><MapPin className="h-3.5 w-3.5" />{j.location} · {j.workMode}</p>
               <div className="mt-3 flex flex-wrap gap-1.5">{j.skills.slice(0, 3).map((s) => <Badge key={s} variant="secondary" className="text-xs">{s}</Badge>)}</div>
               <div className="mt-auto pt-4 flex items-center justify-between">
-                <span className="text-sm font-semibold">${(j.salaryMin/1000).toFixed(0)}k–${(j.salaryMax/1000).toFixed(0)}k</span>
+                <span className="text-sm font-semibold">{formatSalaryRange(j.salaryMin, j.salaryMax)}</span>
                 <Button asChild size="sm" className="rounded-xl"><Link to={`/candidate/jobs/${j.id}`}>View</Link></Button>
               </div>
             </Card>

@@ -25,7 +25,15 @@ export default function HrJobEdit() {
         actions={<Button asChild variant="outline" className="rounded-xl"><Link to={`/company/jobs/${job.id}`}>Cancel</Link></Button>}
       />
       <JobForm
-        defaults={{ title: job.title, department: job.department, location: job.location, description: job.description, experience: job.experience }}
+        defaults={{
+          title: job.title,
+          department: job.department,
+          location: job.location,
+          description: job.description,
+          experience: job.experience,
+          salaryMin: job.salaryMin != null ? String(job.salaryMin) : "",
+          salaryMax: job.salaryMax != null ? String(job.salaryMax) : "",
+        }}
         onSubmit={async (data) => {
           try {
             await jobsApi.update(job.id, {
@@ -34,6 +42,8 @@ export default function HrJobEdit() {
               location: data.location,
               description: data.description,
               experience: data.experience,
+              salaryMin: data.salaryMin ? Number(data.salaryMin) : undefined,
+              salaryMax: data.salaryMax ? Number(data.salaryMax) : undefined,
               skills: data.skills,
               preferredSkills: data.preferred,
             });

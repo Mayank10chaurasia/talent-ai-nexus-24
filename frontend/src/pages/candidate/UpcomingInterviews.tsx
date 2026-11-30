@@ -10,6 +10,7 @@ import { Calendar, Video } from "lucide-react";
 export default function CandUpcoming() {
   const [interviews, setInterviews] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -21,10 +22,14 @@ export default function CandUpcoming() {
 
         if (mounted) {
           setInterviews(Array.isArray(res) ? res : []);
+          setError(null);
         }
       })
-      .catch((error) => {
-        console.error("Failed to load interviews:", error);
+      .catch((err) => {
+        console.error("Failed to load interviews:", err);
+        if (mounted) {
+          setError(err instanceof Error ? err.message : "Failed to load interviews");
+        }
       })
       .finally(() => {
         if (mounted) setLoading(false);
@@ -41,6 +46,8 @@ export default function CandUpcoming() {
 
       {loading ? (
         <p className="text-sm text-muted-foreground">Loading interviews…</p>
+      ) : error ? (
+        <p className="text-sm text-destructive">{error}</p>
       ) : interviews.length === 0 ? (
         <p className="text-sm text-muted-foreground">No upcoming interviews found.</p>
       ) : (

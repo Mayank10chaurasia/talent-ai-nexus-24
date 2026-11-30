@@ -5,6 +5,7 @@ import { z } from "zod";
 import { Interview } from "../models/Interview.js";
 import { Application } from "../models/Application.js";
 import { protect, requireRole } from "../middleware/auth.js";
+import { isDeadlineExpired } from "../utils/deadline.js";
 
 const router = Router();
 const AI_TIMEOUT = 120000;
@@ -122,8 +123,7 @@ router.post(
 
     if (
       !existingInterview &&
-      application.job.deadline &&
-      new Date() > new Date(application.job.deadline)
+      isDeadlineExpired(application.job.deadline)
     ) {
       application.interviewStatus = "Expired";
 

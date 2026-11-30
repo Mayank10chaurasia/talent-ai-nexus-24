@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { jobsApi } from "@/services/api";
+import { formatSalaryRange } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Job } from "@/types";
 import {
@@ -181,7 +182,7 @@ export default function HrJobs() {
               </div>
               <div className="mt-4 pt-4 border-t flex items-center justify-between">
                 <span className="text-sm font-semibold">
-                  ${(j.salaryMin / 1000).toFixed(0)}k – ${(j.salaryMax / 1000).toFixed(0)}k
+                  {formatSalaryRange(j.salaryMin, j.salaryMax)}
                 </span>
                 <Button asChild variant="outline" size="sm" className="rounded-xl">
                   <Link to={`/company/jobs/${j.id}`}>View Details</Link>
