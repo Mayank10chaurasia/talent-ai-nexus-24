@@ -11,17 +11,18 @@ import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { applicationsApi, flattenApplication } from "@/services/api";
 import { useQuery } from "@tanstack/react-query";
 import type { Applicant } from "@/types";
-import { Search, Eye, Star, CalendarPlus, X } from "lucide-react";
+import { Search, Eye, Star, CalendarPlus, X, RefreshCw } from "lucide-react";
 import { ApplicantDrawer } from "@/features/applicants/ApplicantDrawer";
 import { toast } from "sonner";
 
 export default function HrApplicants() {
   const [q, setQ] = useState("");
   const [selected, setSelected] = useState<Applicant | null>(null);
-  const { data: raw = [], isLoading } = useQuery({
+  const { data: raw = [], isLoading, refetch } = useQuery({
     queryKey: ["applications", "company"],
     queryFn: () => applicationsApi.allForCompany(),
   });
+  const [retryingId, setRetryingId] = useState<string | null>(null);
   const applicants: Applicant[] = raw.map((a) => flattenApplication(a as any));
   const list = applicants.filter((a) => a.name.toLowerCase().includes(q.toLowerCase()) || a.jobTitle.toLowerCase().includes(q.toLowerCase()));
   return (
@@ -66,6 +67,29 @@ export default function HrApplicants() {
                       <Button size="icon" variant="ghost" onClick={(e) => { e.stopPropagation(); toast.success("Shortlisted"); }}><Star className="h-4 w-4" /></Button>
                       <Button size="icon" variant="ghost" onClick={(e) => { e.stopPropagation(); toast.success("Interview scheduling opened"); }}><CalendarPlus className="h-4 w-4" /></Button>
                       <Button size="icon" variant="ghost" onClick={(e) => { e.stopPropagation(); toast("Rejected"); }}><X className="h-4 w-4" /></Button>
+                      {a.resumeScore === 0 && (
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          disabled={retryingId === a.id}
+                          title="Retry AI resume shortlisting"
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            setRetryingId(a.id);
+                            try {
+                              await applicationsApi.reprocessResume(a.id);
+                              toast.success("Resume shortlisting restarted");
+                              await refetch();
+                            } catch (error) {
+                              toast.error(error instanceof Error ? error.message : "Retry failed");
+                            } finally {
+                              setRetryingId(null);
+                            }
+                          }}
+                        >
+                          <RefreshCw className={`h-4 w-4 ${retryingId === a.id ? "animate-spin" : ""}`} />
+                        </Button>
+                      )}
                     </div>
                   </TableCell>
                 </TableRow>
