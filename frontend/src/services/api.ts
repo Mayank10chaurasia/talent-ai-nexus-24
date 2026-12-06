@@ -212,6 +212,9 @@ export const applicationsApi = {
 
   setStatus: (id: string, status: string) =>
     api.patch<Applicant>(`/applications/${id}/status`, { status }),
+
+  reprocessResume: (id: string) =>
+    api.post<{ ok: true; application: Applicant }>(`/resume/${id}/reprocess`),
 };
 
 // ==========================================

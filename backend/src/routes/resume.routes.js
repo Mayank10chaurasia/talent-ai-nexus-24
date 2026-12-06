@@ -4,9 +4,44 @@
 // Beginner style: plain async/await, no fancy abstractions.
 
 import { Router } from "express";
+import axios from "axios";
 import { Application } from "../models/Application.js";
+import { protect, requireRole } from "../middleware/auth.js";
 
 const router = Router();
+const getAiBase = () =>
+  (process.env.AI_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
+
+// POST /api/resume/:applicationId/reprocess
+// Retries shortlisting for an application whose initial AI analysis failed.
+router.post("/:applicationId/reprocess", protect, requireRole("company"), async (req, res) => {
+  try {
+    const app = await Application.findById(req.params.applicationId).populate("job");
+    if (!app) return res.status(404).json({ message: "Application not found" });
+    if (app.job?.postedBy?.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ message: "Forbidden" });
+    }
+
+    app.resumeScore = 0;
+    app.status = "New";
+    app.interviewStatus = "Pending";
+    await app.save();
+
+    await axios.post(
+      `${getAiBase()}/process-resume/${app._id}`,
+      undefined,
+      { timeout: 120000 },
+    );
+
+    res.json({ ok: true, application: app });
+  } catch (err) {
+    console.error("Resume reprocessing failed:", err.response?.data || err.message);
+    res.status(502).json({
+      message: "AI resume analysis failed. Please try again.",
+      ok: false,
+    });
+  }
+});
 
 // GET /api/resume/pending
 // Returns all applications that don't have an AI score yet.
